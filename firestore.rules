@@ -77,6 +77,13 @@ service cloud.firestore {
         && bookingKey == request.resource.data.teacherId + '_'
           + request.resource.data.date + '_' + request.resource.data.timeSlot
         && request.resource.data.status == 'scheduled'
+        && request.resource.data.appointmentId is string
+        && request.resource.data.date is string
+        && request.resource.data.timeSlot is string
+        && request.resource.data.keys().hasOnly([
+          'appointmentId', 'studentId', 'teacherId', 'availabilityId',
+          'date', 'timeSlot', 'status', 'createdAt'
+        ])
         && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.bookingKey == bookingKey
         && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.studentId == request.auth.uid
         && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.availabilityId == request.resource.data.availabilityId;
