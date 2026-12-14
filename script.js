@@ -722,9 +722,31 @@ async function completeAppointment(appointmentId) {
     if (!confirm('Mark this appointment as completed?')) return;
     
     try {
-        await updateDoc(doc(db, 'appointments', appointmentId), {
-            status: 'completed',
-            updatedAt: serverTimestamp()
+        const appointmentRef = doc(db, 'appointments', appointmentId);
+        await runTransaction(db, async (transaction) => {
+            const appointmentSnapshot = await transaction.get(appointmentRef);
+            if (!appointmentSnapshot.exists()) throw new Error('Appointment not found.');
+
+            const appointmentData = appointmentSnapshot.data();
+            if (appointmentData.status !== 'scheduled' || appointmentData.teacherId !== currentUser.uid) {
+                throw new Error('Only your scheduled appointments can be completed.');
+            }
+
+            const bookingRef = appointmentData.bookingKey
+                ? doc(db, 'bookingSlots', appointmentData.bookingKey)
+                : null;
+            const bookingSnapshot = bookingRef ? await transaction.get(bookingRef) : null;
+
+            transaction.update(appointmentRef, {
+                status: 'completed',
+                updatedAt: serverTimestamp()
+            });
+            if (bookingSnapshot?.exists() && bookingSnapshot.data().appointmentId === appointmentId) {
+                transaction.update(bookingRef, {
+                    status: 'completed',
+                    updatedAt: serverTimestamp()
+                });
+            }
         });
         
         showNotification('Appointment marked as completed', 'success');
