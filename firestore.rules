@@ -76,19 +76,41 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.bookingKey == bookingKey
         && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.studentId == request.auth.uid;
 
-      // Releasing a reservation is allowed only in the same transaction
-      // that cancels its linked appointment.
-      allow update: if signedIn()
-        && resource.data.status == 'scheduled'
-        && request.resource.data.status == 'cancelled'
-        && request.resource.data.appointmentId == resource.data.appointmentId
-        && request.resource.data.studentId == resource.data.studentId
-        && request.resource.data.teacherId == resource.data.teacherId
-        && (
-          resource.data.studentId == request.auth.uid
-          || (resource.data.teacherId == request.auth.uid && isTeacher())
+      // A reservation can be released only with its appointment cancellation,
+      // or reused only after the previous appointment was cancelled.
+      allow update: if signedIn() && (
+        (
+          resource.data.status == 'scheduled'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.appointmentId == resource.data.appointmentId
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.teacherId == resource.data.teacherId
+          && (
+            resource.data.studentId == request.auth.uid
+            || (resource.data.teacherId == request.auth.uid && isTeacher())
+          )
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'cancelled'
         )
-        && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'cancelled';
+        ||
+        (
+          resource.data.status == 'cancelled'
+          && request.resource.data.status == 'scheduled'
+          && request.resource.data.teacherId == resource.data.teacherId
+          && request.resource.data.date == resource.data.date
+          && request.resource.data.timeSlot == resource.data.timeSlot
+          && request.resource.data.studentId == request.auth.uid
+          && isStudent()
+          && bookingKey == request.resource.data.teacherId + '_'
+            + request.resource.data.date + '_' + request.resource.data.timeSlot
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.bookingKey == bookingKey
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.studentId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.status == 'scheduled'
+        )
+      )
+        && request.resource.data.keys().hasOnly([
+          'appointmentId', 'studentId', 'teacherId', 'date',
+          'timeSlot', 'status', 'createdAt', 'updatedAt'
+        ]);
       allow delete: if false;
     }
 
