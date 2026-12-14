@@ -93,6 +93,19 @@ service cloud.firestore {
         )
         ||
         (
+          resource.data.status == 'scheduled'
+          && request.resource.data.status == 'completed'
+          && request.resource.data.appointmentId == resource.data.appointmentId
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.teacherId == resource.data.teacherId
+          && request.resource.data.date == resource.data.date
+          && request.resource.data.timeSlot == resource.data.timeSlot
+          && resource.data.teacherId == request.auth.uid
+          && isTeacher()
+          && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'completed'
+        )
+        ||
+        (
           resource.data.status == 'cancelled'
           && request.resource.data.status == 'scheduled'
           && request.resource.data.teacherId == resource.data.teacherId
