@@ -98,6 +98,10 @@ service cloud.firestore {
           && request.resource.data.studentId == resource.data.studentId
           && request.resource.data.teacherId == resource.data.teacherId
           && request.resource.data.availabilityId == resource.data.availabilityId
+          && request.resource.data.date == resource.data.date
+          && request.resource.data.timeSlot == resource.data.timeSlot
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
           && (
             resource.data.studentId == request.auth.uid
             || (resource.data.teacherId == request.auth.uid && isTeacher())
@@ -114,6 +118,8 @@ service cloud.firestore {
           && request.resource.data.date == resource.data.date
           && request.resource.data.timeSlot == resource.data.timeSlot
           && request.resource.data.availabilityId == resource.data.availabilityId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'updatedAt'])
           && resource.data.teacherId == request.auth.uid
           && isTeacher()
           && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'completed'
