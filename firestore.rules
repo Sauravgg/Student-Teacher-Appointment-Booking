@@ -70,11 +70,16 @@ service cloud.firestore {
         && request.resource.data.teacherId is string
         && userExists(request.resource.data.teacherId)
         && userRole(request.resource.data.teacherId) == 'teacher'
+        && request.resource.data.availabilityId is string
+        && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.teacherId == request.resource.data.teacherId
+        && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.date == request.resource.data.date
+        && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.timeSlot.hasAny([request.resource.data.timeSlot])
         && bookingKey == request.resource.data.teacherId + '_'
           + request.resource.data.date + '_' + request.resource.data.timeSlot
         && request.resource.data.status == 'scheduled'
         && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.bookingKey == bookingKey
-        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.studentId == request.auth.uid;
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.studentId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.availabilityId == request.resource.data.availabilityId;
 
       // A reservation can be released only with its appointment cancellation,
       // or reused only after the previous appointment was cancelled.
@@ -100,6 +105,7 @@ service cloud.firestore {
           && request.resource.data.teacherId == resource.data.teacherId
           && request.resource.data.date == resource.data.date
           && request.resource.data.timeSlot == resource.data.timeSlot
+          && request.resource.data.availabilityId == resource.data.availabilityId
           && resource.data.teacherId == request.auth.uid
           && isTeacher()
           && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'completed'
@@ -111,8 +117,13 @@ service cloud.firestore {
           && request.resource.data.teacherId == resource.data.teacherId
           && request.resource.data.date == resource.data.date
           && request.resource.data.timeSlot == resource.data.timeSlot
+          && request.resource.data.availabilityId == resource.data.availabilityId
           && request.resource.data.studentId == request.auth.uid
           && isStudent()
+          && request.resource.data.availabilityId is string
+          && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.teacherId == request.resource.data.teacherId
+          && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.date == request.resource.data.date
+          && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.timeSlot.hasAny([request.resource.data.timeSlot])
           && bookingKey == request.resource.data.teacherId + '_'
             + request.resource.data.date + '_' + request.resource.data.timeSlot
           && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.bookingKey == bookingKey
@@ -121,7 +132,7 @@ service cloud.firestore {
         )
       )
         && request.resource.data.keys().hasOnly([
-          'appointmentId', 'studentId', 'teacherId', 'date',
+          'appointmentId', 'studentId', 'teacherId', 'availabilityId', 'date',
           'timeSlot', 'status', 'createdAt', 'updatedAt'
         ]);
       allow delete: if false;
@@ -139,15 +150,20 @@ service cloud.firestore {
         && userRole(request.resource.data.teacherId) == 'teacher'
         && request.resource.data.date is string
         && request.resource.data.timeSlot is string
+        && request.resource.data.availabilityId is string
+        && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.teacherId == request.resource.data.teacherId
+        && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.date == request.resource.data.date
+        && get(/databases/$(database)/documents/availability/$(request.resource.data.availabilityId)).data.timeSlot.hasAny([request.resource.data.timeSlot])
         && request.resource.data.reason is string
         && request.resource.data.status == 'scheduled'
         && request.resource.data.bookingKey
           == request.resource.data.teacherId + '_' + request.resource.data.date + '_' + request.resource.data.timeSlot
         && getAfter(/databases/$(database)/documents/bookingSlots/$(request.resource.data.bookingKey)).data.appointmentId == appointmentId
         && getAfter(/databases/$(database)/documents/bookingSlots/$(request.resource.data.bookingKey)).data.studentId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/bookingSlots/$(request.resource.data.bookingKey)).data.availabilityId == request.resource.data.availabilityId
         && request.resource.data.keys().hasOnly([
           'studentId', 'studentName', 'teacherId', 'teacherName',
-          'date', 'timeSlot', 'bookingKey', 'reason', 'status', 'createdAt'
+          'availabilityId', 'date', 'timeSlot', 'bookingKey', 'reason', 'status', 'createdAt'
         ]);
 
       // Students may cancel their own scheduled appointments. Teachers may
