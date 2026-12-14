@@ -6,6 +6,7 @@ A browser-based appointment booking app built with HTML, CSS, JavaScript, Fireba
 
 - Student and teacher sign-in
 - Student appointment booking and appointment history
+- Firestore transaction-based slot reservations to prevent concurrent double-booking
 - Teacher availability management
 - Teacher appointment management, including completion
 - Firebase Authentication and Firestore persistence
@@ -37,13 +38,15 @@ To add a teacher, create the account using a trusted administrator workflow (for
 
 - `users/{uid}`: profile fields `name`, `email`, `role`, `createdAt`
 - `availability/{id}`: `teacherId`, `teacherName`, `date`, `timeSlot`
-- `appointments/{id}`: student/teacher IDs and names, date, time slot, reason, status, timestamps
+- `appointments/{id}`: student/teacher IDs and names, date, time slot, deterministic `bookingKey`, reason, status, timestamps
+- `bookingSlots/{teacherId_date_timeSlot}`: unique reservation record linked to the appointment
 
 ## Important security and deployment notes
 
 - Firestore rules are essential. Frontend role checks are only for user experience and are not an authorization boundary.
 - Review the rules against your exact Firebase project and test them with the Firebase Emulator Suite before production deployment.
-- The current client-side booking flow checks availability before creating an appointment. It does not yet use a server-side transaction or callable function to prevent two students booking the same slot at the same time. Add server-side atomic booking before using this for real appointments.
+- Booking now uses a Firestore transaction and a deterministic `bookingSlots` document so concurrent attempts for the same teacher/date/time slot contend on the same record. Firestore rules require the reservation and appointment to be created or cancelled together.
+- For a production system, consider moving booking into a trusted Cloud Function and add automated concurrency/security-rule tests.
 - Do not commit service-account keys or other server credentials.
 - The Vite build script is available via `pnpm build` (or `npm run build`).
 
