@@ -1,7 +1,7 @@
 // Import Firebase modules
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js";
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js";
-import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, query, where, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
+import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, runTransaction, query, where, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js";
 import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.0.0/firebase-analytics.js";
 
 // Import Firebase Configuration
@@ -367,21 +367,65 @@ bookAppointmentForm.addEventListener('submit', async (e) => {
     bookAppointmentForm.querySelector('button[type="submit"]').textContent = 'Booking...';
     
     try {
-        // Get teacher data
-        const teacherDoc = await getDoc(doc(db, 'users', teacherId));
-        const teacherData = teacherDoc.data();
-        
-        // Add appointment to Firestore
-        await addDoc(collection(db, 'appointments'), {
-            studentId: currentUser.uid,
-            studentName: currentUser.displayName || userName.textContent,
-            teacherId: teacherId,
-            teacherName: teacherData.name,
-            date: date,
-            timeSlot: timeSlot,
-            reason: reason,
-            status: 'scheduled', // scheduled, completed, cancelled
-            createdAt: serverTimestamp()
+        // Find the teacher's availability document for this date.
+        const availabilityQuery = query(
+            collection(db, 'availability'),
+            where('teacherId', '==', teacherId),
+            where('date', '==', date)
+        );
+        const availabilitySnapshot = await getDocs(availabilityQuery);
+        if (availabilitySnapshot.empty) {
+            throw new Error('This teacher has no availability for the selected date.');
+        }
+
+        const availabilityRef = doc(db, 'availability', availabilitySnapshot.docs[0].id);
+        const teacherRef = doc(db, 'users', teacherId);
+        const appointmentRef = doc(collection(db, 'appointments'));
+        // The deterministic key makes every student contend for the same slot document.
+        const bookingKey = `${teacherId}_${date}_${timeSlot}`;
+        const bookingRef = doc(db, 'bookingSlots', bookingKey);
+
+        await runTransaction(db, async (transaction) => {
+            // All transaction reads happen before writes.
+            const [teacherSnapshot, availabilityDoc, bookingSnapshot] = await Promise.all([
+                transaction.get(teacherRef),
+                transaction.get(availabilityRef),
+                transaction.get(bookingRef)
+            ]);
+
+            if (!teacherSnapshot.exists() || teacherSnapshot.data().role !== 'teacher') {
+                throw new Error('The selected teacher account is unavailable.');
+            }
+            if (!availabilityDoc.exists() || availabilityDoc.data().teacherId !== teacherId
+                || !availabilityDoc.data().timeSlot?.includes(timeSlot)) {
+                throw new Error('This time slot is no longer offered by the teacher.');
+            }
+            if (bookingSnapshot.exists() && bookingSnapshot.data().status !== 'cancelled') {
+                throw new Error('Sorry, this time slot has just been booked. Please choose another.');
+            }
+
+            transaction.set(appointmentRef, {
+                studentId: currentUser.uid,
+                studentName: currentUser.displayName || userName.textContent,
+                teacherId: teacherId,
+                teacherName: teacherSnapshot.data().name,
+                date: date,
+                timeSlot: timeSlot,
+                bookingKey: bookingKey,
+                reason: reason,
+                status: 'scheduled',
+                createdAt: serverTimestamp()
+            });
+
+            transaction.set(bookingRef, {
+                appointmentId: appointmentRef.id,
+                studentId: currentUser.uid,
+                teacherId: teacherId,
+                date: date,
+                timeSlot: timeSlot,
+                status: 'scheduled',
+                createdAt: serverTimestamp()
+            });
         });
         
         showNotification('Appointment booked successfully', 'success');
@@ -631,9 +675,32 @@ async function cancelAppointment(appointmentId) {
     if (!confirm('Are you sure you want to cancel this appointment?')) return;
     
     try {
-        await updateDoc(doc(db, 'appointments', appointmentId), {
-            status: 'cancelled',
-            updatedAt: serverTimestamp()
+        const appointmentRef = doc(db, 'appointments', appointmentId);
+        await runTransaction(db, async (transaction) => {
+            const appointmentSnapshot = await transaction.get(appointmentRef);
+            if (!appointmentSnapshot.exists()) throw new Error('Appointment not found.');
+
+            const appointmentData = appointmentSnapshot.data();
+            if (appointmentData.status !== 'scheduled') {
+                throw new Error('Only scheduled appointments can be cancelled.');
+            }
+            if (appointmentData.studentId !== currentUser.uid && appointmentData.teacherId !== currentUser.uid) {
+                throw new Error('You are not allowed to cancel this appointment.');
+            }
+
+            const bookingRef = doc(db, 'bookingSlots', appointmentData.bookingKey);
+            const bookingSnapshot = await transaction.get(bookingRef);
+
+            transaction.update(appointmentRef, {
+                status: 'cancelled',
+                updatedAt: serverTimestamp()
+            });
+            if (bookingSnapshot.exists() && bookingSnapshot.data().appointmentId === appointmentId) {
+                transaction.update(bookingRef, {
+                    status: 'cancelled',
+                    updatedAt: serverTimestamp()
+                });
+            }
         });
         
         showNotification('Appointment cancelled successfully', 'success');
