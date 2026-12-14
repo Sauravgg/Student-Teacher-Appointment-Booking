@@ -1,17 +1,18 @@
 {
-  "name": "html-template",
+  "name": "student-teacher-appointment-booking",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite --mode dev",
-    "build": "vite build"
+    "build": "vite build",
+    "test:rules": "vitest run --config vitest.rules.config.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "packageManager": "pnpm@10.10.0",
   "devDependencies": {
-    "vite": "^6.3.5"
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.2.1",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.3"
   }
 }
