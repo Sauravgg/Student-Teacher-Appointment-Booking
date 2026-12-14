@@ -1,0 +1,52 @@
+# Student-Teacher Appointment Booking
+
+A browser-based appointment booking app built with HTML, CSS, JavaScript, Firebase Authentication, and Cloud Firestore.
+
+## Features
+
+- Student and teacher sign-in
+- Student appointment booking and appointment history
+- Teacher availability management
+- Teacher appointment management, including completion
+- Firebase Authentication and Firestore persistence
+
+## Prerequisites
+
+- A Firebase project
+- Email/password sign-in enabled in Firebase Authentication
+- Cloud Firestore created
+- Node.js and pnpm (or npm)
+
+## Setup
+
+1. Clone this repository.
+2. Install dependencies with `pnpm install` (or `npm install`).
+3. In the Firebase console, enable **Authentication → Email/Password** and create a Firestore database.
+4. Configure the Firebase web app values in `firebase-config.js`. The Firebase web config is a client identifier, not a server secret; protect the database with Firestore Security Rules.
+5. Publish the rules in `firestore.rules` to your Firebase project's Firestore database.
+6. Start the Vite development server with `pnpm dev` (or `npm run dev`).
+7. Create a student account from the sign-up screen.
+
+## Teacher account provisioning
+
+Public sign-up intentionally creates **student** accounts only. Do not let visitors assign themselves the teacher role.
+
+To add a teacher, create the account using a trusted administrator workflow (for example, Firebase Authentication + the Firebase Admin SDK in a private server environment), then create the matching `users/{uid}` Firestore document with `name`, `email`, `role: "teacher"`, and `createdAt`. Never put Admin SDK credentials in this browser repository. The Firestore rules intentionally prevent users from promoting themselves or editing role fields.
+
+## Firestore collections
+
+- `users/{uid}`: profile fields `name`, `email`, `role`, `createdAt`
+- `availability/{id}`: `teacherId`, `teacherName`, `date`, `timeSlot`
+- `appointments/{id}`: student/teacher IDs and names, date, time slot, reason, status, timestamps
+
+## Important security and deployment notes
+
+- Firestore rules are essential. Frontend role checks are only for user experience and are not an authorization boundary.
+- Review the rules against your exact Firebase project and test them with the Firebase Emulator Suite before production deployment.
+- The current client-side booking flow checks availability before creating an appointment. It does not yet use a server-side transaction or callable function to prevent two students booking the same slot at the same time. Add server-side atomic booking before using this for real appointments.
+- Do not commit service-account keys or other server credentials.
+- The Vite build script is available via `pnpm build` (or `npm run build`).
+
+## Current limitations
+
+This is a learning/demo project. It needs automated tests, robust booking concurrency control, production error handling, and a verified deployment configuration before handling real student data.
