@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function userRole(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data.role;
+    }
+
+    function isStudent() {
+      return signedIn() && userExists(request.auth.uid)
+        && userRole(request.auth.uid) == 'student';
+    }
+
+    function isTeacher() {
+      return signedIn() && userExists(request.auth.uid)
+        && userRole(request.auth.uid) == 'teacher';
+    }
+
+    match /users/{userId} {
+      // A user can read their own profile. The app's teacher directory query
+      // must include where('role', '==', 'teacher').
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if signedIn() && resource.data.role == 'teacher';
+
+      // Public registration may create student profiles only. Provision
+      // teacher profiles from a trusted admin environment (Admin SDK).
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.email is string
+        && request.resource.data.role == 'student';
+      allow update, delete: if false;
+    }
+
+    match /availability/{availabilityId} {
+      allow read: if signedIn();
+      allow create: if isTeacher()
+        && request.resource.data.teacherId == request.auth.uid
+        && request.resource.data.date is string
+        && request.resource.data.timeSlot is list;
+      allow update: if isTeacher()
+        && resource.data.teacherId == request.auth.uid
+        && request.resource.data.teacherId == resource.data.teacherId
+        && request.resource.data.date == resource.data.date
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['timeSlot', 'updatedAt'])
+        && request.resource.data.timeSlot is list;
+      allow delete: if false;
+    }
+
+    match /appointments/{appointmentId} {
+      allow read: if signedIn()
+        && (resource.data.studentId == request.auth.uid
+          || resource.data.teacherId == request.auth.uid);
+
+      allow create: if isStudent()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.teacherId is string
+        && userExists(request.resource.data.teacherId)
+        && userRole(request.resource.data.teacherId) == 'teacher'
+        && request.resource.data.date is string
+        && request.resource.data.timeSlot is string
+        && request.resource.data.reason is string
+        && request.resource.data.status == 'scheduled'
+        && request.resource.data.keys().hasOnly([
+          'studentId', 'studentName', 'teacherId', 'teacherName',
+          'date', 'timeSlot', 'reason', 'status', 'createdAt'
+        ]);
+
+      // Students may cancel their own scheduled appointments. Teachers may
+      // mark their own scheduled appointments as completed.
+      allow update: if signedIn()
+        && resource.data.status == 'scheduled'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'updatedAt'])
+        && (
+          (resource.data.studentId == request.auth.uid
+            && request.resource.data.status == 'cancelled')
+          ||
+          (resource.data.teacherId == request.auth.uid
+            && isTeacher()
+            && request.resource.data.status == 'completed')
+        );
+      allow delete: if false;
+    }
+  }
+}
