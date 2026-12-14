@@ -53,3 +53,17 @@ To add a teacher, create the account using a trusted administrator workflow (for
 ## Current limitations
 
 This is a learning/demo project. It needs automated tests, robust booking concurrency control, production error handling, and a verified deployment configuration before handling real student data.
+
+
+## Automated Firestore rules tests
+
+The repository includes a Firebase Emulator Suite test harness for the security rules.
+
+```bash
+npm install
+npx firebase emulators:exec --project demo-student-teacher-booking --only firestore "npm run test:rules"
+```
+
+The tests cover student-only self-registration, teacher-only availability creation, atomic appointment/slot-lock creation, duplicate-slot rejection, participant-only appointment reads, cancellation/release, and role-constrained teacher-directory queries. The emulator uses the demo project ID and does not connect to or modify a live Firebase project.
+
+GitHub Actions runs this suite for pull requests targeting `main` and pushes to the configured branches. A passing CI run is required before treating the rules as validated.
