@@ -58,8 +58,10 @@ service cloud.firestore {
     }
 
     match /bookingSlots/{bookingKey} {
-      // Students and teachers may inspect booking status for authenticated booking flows.
-      allow read: if signedIn();
+      // The client reads a known deterministic slot document during booking.
+      // Disallow collection listing to avoid exposing the full reservation index.
+      allow get: if signedIn();
+      allow list: if false;
 
       // A slot reservation and its appointment must be created in the same
       // transaction. The deterministic key prevents alternate IDs for one slot.
