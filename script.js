@@ -227,7 +227,7 @@ signupFormElement.addEventListener('submit', async (e) => {
     const email = document.getElementById('signup-email').value;
     const password = document.getElementById('signup-password').value;
     const confirmPassword = document.getElementById('signup-confirm-password').value;
-    const role = document.querySelector('input[name="signup-user-type"]:checked').value;
+    // Public self-registration is restricted to students. Teachers are provisioned by an administrator.
     
     // Password validation
     if (password !== confirmPassword) {
@@ -244,7 +244,7 @@ signupFormElement.addEventListener('submit', async (e) => {
         await setDoc(doc(db, 'users', userCredential.user.uid), {
             name: name,
             email: email,
-            role: role,
+            role: 'student',
             createdAt: serverTimestamp()
         });
         showNotification('Account created successfully', 'success');
