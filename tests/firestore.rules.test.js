@@ -57,6 +57,12 @@ beforeEach(async () => {
       role: 'student',
       createdAt: new Date()
     });
+    await setDoc(doc(db, 'users', 'student-2'), {
+      name: 'Student Two',
+      email: 'student2@example.test',
+      role: 'student',
+      createdAt: new Date()
+    });
     await setDoc(doc(db, 'availability', availabilityId), {
       teacherId,
       teacherName: 'Teacher One',
@@ -186,6 +192,22 @@ describe('Firestore security rules', () => {
     }, { merge: true }));
   });
 
+
+
+  it('allows only one of two concurrent students to reserve the same slot', async () => {
+    const attempts = await Promise.allSettled([
+      createBooking(dbFor(studentId), 'concurrent-appointment-1'),
+      createBooking(dbFor('student-2'), 'concurrent-appointment-2')
+    ]);
+
+    expect(attempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts.filter((result) => result.status === 'rejected')).toHaveLength(1);
+
+    const lock = await getDoc(doc(dbFor(studentId), 'bookingSlots', bookingKey));
+    expect(lock.exists()).toBe(true);
+    expect(['concurrent-appointment-1', 'concurrent-appointment-2'])
+      .toContain(lock.data().appointmentId);
+  });
 
   it('allows a cancelled slot to be booked again by the same student', async () => {
     const db = dbFor(studentId);
