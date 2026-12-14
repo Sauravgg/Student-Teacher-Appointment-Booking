@@ -7,6 +7,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -183,6 +184,84 @@ describe('Firestore security rules', () => {
     await assertFails(setDoc(doc(db, 'appointments', 'appointment-1'), {
       status: 'completed'
     }, { merge: true }));
+  });
+
+
+  it('allows a cancelled slot to be booked again by the same student', async () => {
+    const db = dbFor(studentId);
+    await createBooking(db);
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      transaction.update(doc(db, 'appointments', 'appointment-1'), {
+        status: 'cancelled',
+        updatedAt: serverTimestamp()
+      });
+      transaction.update(doc(db, 'bookingSlots', bookingKey), {
+        status: 'cancelled',
+        updatedAt: serverTimestamp()
+      });
+    }));
+
+    await assertSucceeds(runTransaction(db, async (transaction) => {
+      transaction.set(doc(db, 'bookingSlots', bookingKey), {
+        appointmentId: 'appointment-2',
+        studentId,
+        teacherId,
+        availabilityId,
+        date,
+        timeSlot,
+        status: 'scheduled',
+        createdAt: serverTimestamp()
+      });
+      transaction.set(doc(db, 'appointments', 'appointment-2'), {
+        studentId,
+        studentName: 'Student One',
+        teacherId,
+        teacherName: 'Teacher One',
+        availabilityId,
+        date,
+        timeSlot,
+        bookingKey,
+        reason: 'Follow-up discussion',
+        status: 'scheduled',
+        createdAt: serverTimestamp()
+      });
+    }));
+
+    expect((await getDoc(doc(db, 'bookingSlots', bookingKey))).data().appointmentId)
+      .toBe('appointment-2');
+  });
+
+  it('allows the assigned teacher to complete an appointment and its slot lock', async () => {
+    const studentDb = dbFor(studentId);
+    await createBooking(studentDb);
+    const teacherDb = dbFor(teacherId);
+
+    await assertSucceeds(runTransaction(teacherDb, async (transaction) => {
+      transaction.update(doc(teacherDb, 'appointments', 'appointment-1'), {
+        status: 'completed',
+        updatedAt: serverTimestamp()
+      });
+      transaction.update(doc(teacherDb, 'bookingSlots', bookingKey), {
+        status: 'completed',
+        updatedAt: serverTimestamp()
+      });
+    }));
+
+    expect((await getDoc(doc(teacherDb, 'bookingSlots', bookingKey))).data().status)
+      .toBe('completed');
+  });
+
+  it('rejects an unfiltered user-directory query and profile mutation', async () => {
+    const db = dbFor(studentId);
+    await assertFails(getDocs(collection(db, 'users')));
+    await assertFails(setDoc(doc(db, 'users', studentId), {
+      name: 'Changed Name',
+      email: 'student@example.test',
+      role: 'teacher',
+      createdAt: new Date()
+    }));
+    await assertFails(deleteDoc(doc(db, 'users', studentId)));
   });
 
   it('requires teacher-directory queries to constrain results to teacher profiles', async () => {
