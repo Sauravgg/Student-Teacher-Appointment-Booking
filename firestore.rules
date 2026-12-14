@@ -90,6 +90,7 @@ service cloud.firestore {
           && request.resource.data.appointmentId == resource.data.appointmentId
           && request.resource.data.studentId == resource.data.studentId
           && request.resource.data.teacherId == resource.data.teacherId
+          && request.resource.data.availabilityId == resource.data.availabilityId
           && (
             resource.data.studentId == request.auth.uid
             || (resource.data.teacherId == request.auth.uid && isTeacher())
