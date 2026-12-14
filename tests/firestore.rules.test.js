@@ -76,14 +76,14 @@ function dbFor(uid) {
   return testEnv.authenticatedContext(uid).firestore();
 }
 
-async function createBooking(db, appointmentId = 'appointment-1') {
+async function createBooking(db, appointmentId = 'appointment-1', bookingStudentId = studentId) {
   const lockRef = doc(db, 'bookingSlots', bookingKey);
   const appointmentRef = doc(db, 'appointments', appointmentId);
 
   await runTransaction(db, async (transaction) => {
     transaction.set(lockRef, {
       appointmentId,
-      studentId,
+      studentId: bookingStudentId,
       teacherId,
       availabilityId,
       date,
@@ -92,8 +92,8 @@ async function createBooking(db, appointmentId = 'appointment-1') {
       createdAt: serverTimestamp()
     });
     transaction.set(appointmentRef, {
-      studentId,
-      studentName: 'Student One',
+      studentId: bookingStudentId,
+      studentName: bookingStudentId === studentId ? 'Student One' : 'Student Two',
       teacherId,
       teacherName: 'Teacher One',
       availabilityId,
@@ -197,7 +197,7 @@ describe('Firestore security rules', () => {
   it('allows only one of two concurrent students to reserve the same slot', async () => {
     const attempts = await Promise.allSettled([
       createBooking(dbFor(studentId), 'concurrent-appointment-1'),
-      createBooking(dbFor('student-2'), 'concurrent-appointment-2')
+      createBooking(dbFor('student-2'), 'concurrent-appointment-2', 'student-2')
     ]);
 
     expect(attempts.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
