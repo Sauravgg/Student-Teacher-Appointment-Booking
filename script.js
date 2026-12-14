@@ -688,14 +688,16 @@ async function cancelAppointment(appointmentId) {
                 throw new Error('You are not allowed to cancel this appointment.');
             }
 
-            const bookingRef = doc(db, 'bookingSlots', appointmentData.bookingKey);
-            const bookingSnapshot = await transaction.get(bookingRef);
+            const bookingRef = appointmentData.bookingKey
+                ? doc(db, 'bookingSlots', appointmentData.bookingKey)
+                : null;
+            const bookingSnapshot = bookingRef ? await transaction.get(bookingRef) : null;
 
             transaction.update(appointmentRef, {
                 status: 'cancelled',
                 updatedAt: serverTimestamp()
             });
-            if (bookingSnapshot.exists() && bookingSnapshot.data().appointmentId === appointmentId) {
+            if (bookingSnapshot?.exists() && bookingSnapshot.data().appointmentId === appointmentId) {
                 transaction.update(bookingRef, {
                     status: 'cancelled',
                     updatedAt: serverTimestamp()
