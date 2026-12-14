@@ -26,7 +26,8 @@ service cloud.firestore {
     match /users/{userId} {
       // A user can read their own profile. The app's teacher directory query
       // must include where('role', '==', 'teacher').
-      allow get: if signedIn() && request.auth.uid == userId;
+      allow get: if signedIn()
+        && (request.auth.uid == userId || resource.data.role == 'teacher');
       allow list: if signedIn() && resource.data.role == 'teacher';
 
       // Public registration may create student profiles only. Provision
@@ -56,6 +57,39 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /bookingSlots/{bookingKey} {
+      // Students and teachers may inspect booking status for authenticated booking flows.
+      allow read: if signedIn();
+
+      // A slot reservation and its appointment must be created in the same
+      // transaction. The deterministic key prevents alternate IDs for one slot.
+      allow create: if isStudent()
+        && request.resource.data.studentId == request.auth.uid
+        && request.resource.data.teacherId is string
+        && userExists(request.resource.data.teacherId)
+        && userRole(request.resource.data.teacherId) == 'teacher'
+        && bookingKey == request.resource.data.teacherId + '_'
+          + request.resource.data.date + '_' + request.resource.data.timeSlot
+        && request.resource.data.status == 'scheduled'
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.bookingKey == bookingKey
+        && getAfter(/databases/$(database)/documents/appointments/$(request.resource.data.appointmentId)).data.studentId == request.auth.uid;
+
+      // Releasing a reservation is allowed only in the same transaction
+      // that cancels its linked appointment.
+      allow update: if signedIn()
+        && resource.data.status == 'scheduled'
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.appointmentId == resource.data.appointmentId
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.teacherId == resource.data.teacherId
+        && (
+          resource.data.studentId == request.auth.uid
+          || (resource.data.teacherId == request.auth.uid && isTeacher())
+        )
+        && getAfter(/databases/$(database)/documents/appointments/$(resource.data.appointmentId)).data.status == 'cancelled';
+      allow delete: if false;
+    }
+
     match /appointments/{appointmentId} {
       allow read: if signedIn()
         && (resource.data.studentId == request.auth.uid
@@ -70,9 +104,13 @@ service cloud.firestore {
         && request.resource.data.timeSlot is string
         && request.resource.data.reason is string
         && request.resource.data.status == 'scheduled'
+        && request.resource.data.bookingKey
+          == request.resource.data.teacherId + '_' + request.resource.data.date + '_' + request.resource.data.timeSlot
+        && getAfter(/databases/$(database)/documents/bookingSlots/$(request.resource.data.bookingKey)).data.appointmentId == request.resource.id
+        && getAfter(/databases/$(database)/documents/bookingSlots/$(request.resource.data.bookingKey)).data.studentId == request.auth.uid
         && request.resource.data.keys().hasOnly([
           'studentId', 'studentName', 'teacherId', 'teacherName',
-          'date', 'timeSlot', 'reason', 'status', 'createdAt'
+          'date', 'timeSlot', 'bookingKey', 'reason', 'status', 'createdAt'
         ]);
 
       // Students may cancel their own scheduled appointments. Teachers may
